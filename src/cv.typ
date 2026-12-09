@@ -76,7 +76,7 @@
   // - https://github.com/nats-io/nats.rs/pull/1366
 ]
 
-#let picture = box(clip: true, radius: 50%, image("src/assets/me.jpg", width: 20em))
+#let picture = box(clip: true, radius: 50%, image("assets/me.jpg", width: 20em))
 
 #let experience = [
   == Experience

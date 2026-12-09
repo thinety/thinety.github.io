@@ -9,7 +9,7 @@
   "scripts": {
     "dev": "astro dev",
     "check": "oxfmt --check && oxlint && astro check",
-    "build:cv": "mkdir -p public && typst compile cv.typ public/cv.pdf",
+    "build:cv": "mkdir -p public && typst compile src/cv.typ public/cv.pdf",
     "build:astro": "astro build",
     "build": "npm run build:cv && npm run build:astro"
   },
