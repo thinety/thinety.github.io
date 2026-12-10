@@ -10,8 +10,9 @@
     "dev": "astro dev",
     "check": "oxfmt --check && oxlint && astro check",
     "build:cv": "mkdir -p public && typst compile src/cv.typ public/cv.pdf",
+    "build:wasm": "cd crates/wasm-cqt && RUSTFLAGS=\"-C target-feature=+simd128\" wasm-pack build --release --target web --out-dir ../../public/pkg",
     "build:astro": "astro build",
-    "build": "npm run build:cv && npm run build:astro"
+    "build": "npm run build:cv && npm run build:wasm && npm run build:astro"
   },
   "dependencies": {
     "@astrojs/check": "^0.9.12",
