@@ -198,7 +198,7 @@ export class NoteVisualizer {
       // Fast attack (0.6), smooth decay (0.82).
       const target = Math.min(1, (latestNotes[i] ?? 0) * 8.0);
       const current = smoothedNotes[i] ?? 0;
-      const intensity = target > current ? current * 0.1 + target * 0.9 : current * 0.99;
+      const intensity = target > current ? current * 0.1 + target * 0.9 : current * 0.98;
       smoothedNotes[i] = intensity;
 
       const x = i * (noteWidth + noteGap);
@@ -258,7 +258,7 @@ export class NoteVisualizer {
       for (let i = note % 12; i < NUM_NOTES; i += 12) {
         intensity = Math.max(intensity, smoothedNotes[i] ?? 0);
       }
-      ctx.fillStyle = `rgba(56, 189, 248, ${intensity})`;
+      ctx.fillStyle = `rgba(56, 189, 248, ${Math.max(intensity - 0.3, 0) / 0.7})`;
       ctx.strokeStyle = "#475569";
       ctx.lineWidth = 1;
       ctx.beginPath();

@@ -9,6 +9,11 @@ struct SparseBin {
     weights: Vec<Complex<f32>>,
 }
 
+// Semitone offsets of harmonics 1..=10 relative to the fundamental.
+const HARMONIC_OFFSETS: [usize; 10] = [0, 12, 19, 24, 28, 31, 34, 36, 38, 40];
+// How much of a detected fundamental to remove from each harmonic note.
+const HARMONIC_COEFFS: [f32; 9] = [0.80, 0.45, 0.25, 0.18, 0.14, 0.11, 0.09, 0.08, 0.07];
+
 #[wasm_bindgen]
 pub struct CqtEngine {
     fft_size: usize,
@@ -24,6 +29,7 @@ pub struct CqtEngine {
     fft_scratch: Vec<Complex<f32>>,
     magnitudes: Vec<f32>,
     note_energies: Vec<f32>,
+    raw_note_energies: Vec<f32>,
 }
 
 #[wasm_bindgen]
@@ -123,6 +129,7 @@ impl CqtEngine {
             fft_scratch,
             magnitudes: vec![0.0; num_bins],
             note_energies: vec![0.0; num_notes],
+            raw_note_energies: vec![0.0; num_notes],
         }
     }
 
@@ -196,18 +203,62 @@ impl CqtEngine {
             }
         }
 
-        // Suppress 2nd harmonic (+12 semitones) and 3rd harmonic (+19 semitones).
+        // Keep the raw peak energies, then compute a harmonic-salience score
+        // for every candidate fundamental. Guitar fundamentals are often much
+        // weaker than their overtones; summing the harmonic series (with a
+        // square-root compression) recovers the fundamental instead of simply
+        // reporting the strongest overtone.
+        self.raw_note_energies
+            .copy_from_slice(&self.note_energies);
+
+        let max_raw = self
+            .raw_note_energies
+            .iter()
+            .copied()
+            .fold(0.0_f32, f32::max);
+        // Keep sub-harmonic artefacts (which only have a tiny/no raw peak)
+        // from suppressing real notes.
+        let gate = (max_raw * 0.01).max(1e-4);
+
         for n in 0..num_notes {
-            let fund = self.note_energies[n];
-            if fund > 0.01 {
-                if n + 12 < num_notes {
-                    self.note_energies[n + 12] =
-                        (self.note_energies[n + 12] - 0.45 * fund).max(0.0);
+            let mut salience = 0.0_f32;
+            for (index, &offset) in HARMONIC_OFFSETS.iter().enumerate() {
+                let harmonic = n + offset;
+                if harmonic >= num_notes {
+                    break;
                 }
-                if n + 19 < num_notes {
-                    self.note_energies[n + 19] =
-                        (self.note_energies[n + 19] - 0.25 * fund).max(0.0);
+                let energy = self.raw_note_energies[harmonic].max(0.0);
+                salience += energy.sqrt() / (index as f32 + 1.0);
+            }
+            self.note_energies[n] = salience;
+        }
+
+        // Notes with no fundamental peak (sub-harmonic artefacts of the
+        // harmonic summation) must not suppress real notes above them.
+        for n in 0..num_notes {
+            if self.raw_note_energies[n] < gate {
+                self.note_energies[n] = 0.0;
+            }
+        }
+
+        // Remove the expected overtone series from higher notes, low to high,
+        // so a fundamental wins over its own harmonics.
+        for n in 0..num_notes {
+            let fundamental = self.note_energies[n];
+            if fundamental <= 0.005 {
+                continue;
+            }
+            for (index, &offset) in HARMONIC_OFFSETS.iter().enumerate().skip(1) {
+                let harmonic = n + offset;
+                if harmonic >= num_notes {
+                    break;
                 }
+                let coefficient = HARMONIC_COEFFS
+                    .get(index - 1)
+                    .copied()
+                    .unwrap_or(0.0);
+                self.note_energies[harmonic] =
+                    (self.note_energies[harmonic] - coefficient * fundamental).max(0.0);
             }
         }
     }
